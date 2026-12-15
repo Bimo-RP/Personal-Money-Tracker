@@ -352,4 +352,70 @@ describe("safe-to-spend.ts — Vault exclusion, Bill variance sweep, Envelopes &
     assert.equal(paydayRecalc.start_of_day_free_pool, 850000);
     assert.equal(paydayRecalc.daily_allowance, 42500); // 850,000 / 20
   });
+
+  it("excludes DISMISSED savings sweeps from ring-fenced reserves and snapshot locks", () => {
+    const summary = computeNetWorthSummary(
+      [
+        { current_balance: 2797500, is_savings_vault: false, is_archived: false },
+        { current_balance: 5000000, is_savings_vault: true, is_archived: false },
+      ],
+      [
+        { amount: 97500, status: "DISMISSED" },
+        { amount: 50000, status: "TRANSFERRED" },
+        { amount: 25000, status: "RINGFENCED" },
+      ]
+    );
+    assert.equal(summary.ringfencedSavingsTotal, 25000);
+    assert.equal(summary.liquidCashTotal, 2797500);
+
+    const midnightProj = projectDailySnapshot({
+      todayWibDate: "2026-12-12",
+      cycleStartDay: 1,
+      forceRecalculate: false,
+      wallets: [
+        { id: "w-bca", current_balance: 2797500, is_savings_vault: false, is_archived: false },
+      ],
+      billInstances: [],
+      envelopes: [],
+      savingsSweeps: [
+        {
+          amount: 97500,
+          status: "DISMISSED",
+          created_at: "2026-12-11T10:00:00+07:00",
+          transferred_at: null,
+        },
+        {
+          amount: 25000,
+          status: "RINGFENCED",
+          created_at: "2026-12-11T11:00:00+07:00",
+          transferred_at: null,
+        },
+      ],
+      transactions: [],
+    });
+    assert.equal(midnightProj.start_ringfenced_savings, 25000);
+    assert.equal(midnightProj.start_of_day_free_pool, 2772500);
+
+    const recalcProj = projectDailySnapshot({
+      todayWibDate: "2026-12-12",
+      cycleStartDay: 1,
+      forceRecalculate: true,
+      wallets: [
+        { id: "w-bca", current_balance: 2797500, is_savings_vault: false, is_archived: false },
+      ],
+      billInstances: [],
+      envelopes: [],
+      savingsSweeps: [
+        {
+          amount: 97500,
+          status: "DISMISSED",
+          created_at: "2026-12-12T09:00:00+07:00",
+          transferred_at: null,
+        },
+      ],
+      transactions: [],
+    });
+    assert.equal(recalcProj.start_ringfenced_savings, 0);
+    assert.equal(recalcProj.start_of_day_free_pool, 2797500);
+  });
 });

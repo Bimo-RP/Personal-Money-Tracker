@@ -15,7 +15,7 @@ export type SpendLayer = "BASE_NEED" | "CONVENIENCE_LEAK";
 export type EnvelopeType = "RESETTING_BUFFER" | "HARD_CAP" | "SINKING_FUND";
 export type BillStatus = "UPCOMING" | "PAID" | "SKIPPED";
 export type SweepMode = "RINGFENCE" | "INSTANT_VAULT";
-export type SweepStatus = "RINGFENCED" | "TRANSFERRED";
+export type SweepStatus = "RINGFENCED" | "TRANSFERRED" | "DISMISSED";
 
 export type Database = {
   __InternalSupabase: {
@@ -347,6 +347,7 @@ export type Database = {
           amount: number;
           bill_instance_id: string | null;
           created_at: string;
+          dismissed_at: string | null;
           envelope_id: string | null;
           id: string;
           status: string;
@@ -359,6 +360,7 @@ export type Database = {
           amount: number;
           bill_instance_id?: string | null;
           created_at?: string;
+          dismissed_at?: string | null;
           envelope_id?: string | null;
           id?: string;
           status?: string;
@@ -371,6 +373,7 @@ export type Database = {
           amount?: number;
           bill_instance_id?: string | null;
           created_at?: string;
+          dismissed_at?: string | null;
           envelope_id?: string | null;
           id?: string;
           status?: string;
@@ -619,6 +622,10 @@ export type Database = {
       delete_transaction_atomic: {
         Args: { p_transaction_id: string };
         Returns: boolean;
+      };
+      dismiss_savings_sweep_atomic: {
+        Args: { p_sweep_id: string };
+        Returns: Database["public"]["Tables"]["savings_sweeps"]["Row"];
       };
       ensure_daily_snapshot: {
         Args: { p_force_recalculate?: boolean };

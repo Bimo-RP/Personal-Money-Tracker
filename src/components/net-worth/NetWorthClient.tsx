@@ -85,6 +85,10 @@ export function NetWorthClient() {
   const vaultPct = positiveBase > 0 ? Math.max(0, 100 - liquidPct) : 0;
 
   const sweepsSummary = analytics?.savingsSweeps ?? null;
+  const visibleSweeps = (sweepsSummary?.sweeps ?? []).filter(
+    (item) =>
+      item.sweep.status === "RINGFENCED" || item.sweep.status === "TRANSFERRED"
+  );
 
   return (
     <>
@@ -316,14 +320,14 @@ export function NetWorthClient() {
 
           {analyticsLoading && !sweepsSummary ? (
             <div className="h-24 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-900" />
-          ) : !sweepsSummary || sweepsSummary.sweeps.length === 0 ? (
+          ) : !sweepsSummary || visibleSweeps.length === 0 ? (
             <p className="py-10 text-center text-xs text-zinc-400 dark:text-zinc-500">
               No bill variance savings sweeps yet. Pay a ceiling bill under
               budget to capture savings automatically.
             </p>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
-              {sweepsSummary.sweeps.map((item) => {
+              {visibleSweeps.map((item) => {
                 const isTransferred = item.sweep.status === "TRANSFERRED";
                 const sweepDateWib = getWibDateString(
                   isTransferred && item.sweep.transferred_at

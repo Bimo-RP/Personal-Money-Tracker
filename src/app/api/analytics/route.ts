@@ -82,6 +82,7 @@ export async function GET(request: Request) {
       supabase
         .from("savings_sweeps")
         .select("*")
+        .in("status", ["RINGFENCED", "TRANSFERRED"])
         .order("created_at", { ascending: false })
         .limit(100),
       supabase
@@ -107,7 +108,9 @@ export async function GET(request: Request) {
       (e) =>
         e.envelope_type === "RESETTING_BUFFER" || e.envelope_type === "HARD_CAP"
     );
-    const sweepsRaw = sweepsRes.data ?? [];
+    const sweepsRaw = (sweepsRes.data ?? []).filter(
+      (s) => s.status === "RINGFENCED" || s.status === "TRANSFERRED"
+    );
     const billInstances = billInstancesRes.data ?? [];
     const recurringBills = recurringBillsRes.data ?? [];
     const wallets = walletsRes.data ?? [];

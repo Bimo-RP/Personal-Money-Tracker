@@ -11,7 +11,7 @@ import {
   computeSafeToSpendState,
 } from "@/lib/finance/safe-to-spend";
 import { handleRouteError, mapPostgrestError } from "@/lib/validation/finance";
-import type { BootstrapPayload } from "@/types/domain";
+import type { BootstrapPayload, SweepPaymentWalletInfo } from "@/types/domain";
 import type { RecurringBillRow } from "@/types/database";
 
 export async function GET() {
@@ -167,6 +167,75 @@ export async function GET() {
 
     const netWorth = computeNetWorthSummary(wallets, ringfencedSweeps);
 
+    // Resolve the payment wallet used for each pending RINGFENCED bill sweep
+    const sweepPaymentWallets: Record<string, SweepPaymentWalletInfo> = {};
+    if (ringfencedSweeps.length > 0) {
+      const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
+      const billInstancePaidTxMap = new Map<string, string | null>(
+        billInstancesRaw.map((bi) => [bi.id, bi.paid_transaction_id])
+      );
+      const missingBillInstanceIds = ringfencedSweeps
+        .map((s) => s.bill_instance_id)
+        .filter(
+          (id): id is string =>
+            typeof id === "string" && !billInstancePaidTxMap.has(id)
+        );
+
+      if (missingBillInstanceIds.length > 0) {
+        const { data: extraInstances, error: extraBiError } = await supabase
+          .from("bill_instances")
+          .select("id, paid_transaction_id")
+          .in("id", missingBillInstanceIds);
+        if (extraBiError) return mapPostgrestError(extraBiError);
+        for (const row of extraInstances ?? []) {
+          billInstancePaidTxMap.set(row.id, row.paid_transaction_id);
+        }
+      }
+
+      const txWalletMap = new Map<string, string>();
+      for (const tx of cycleTransactions) {
+        txWalletMap.set(tx.id, tx.wallet_id);
+      }
+      for (const tx of recentTransactions) {
+        txWalletMap.set(tx.id, tx.wallet_id);
+      }
+
+      const missingTxIds = ringfencedSweeps
+        .map((s) =>
+          s.bill_instance_id
+            ? billInstancePaidTxMap.get(s.bill_instance_id) ?? null
+            : null
+        )
+        .filter(
+          (txId): txId is string =>
+            typeof txId === "string" && !txWalletMap.has(txId)
+        );
+
+      if (missingTxIds.length > 0) {
+        const { data: extraTxs, error: extraTxError } = await supabase
+          .from("transactions")
+          .select("id, wallet_id")
+          .in("id", missingTxIds);
+        if (extraTxError) return mapPostgrestError(extraTxError);
+        for (const row of extraTxs ?? []) {
+          txWalletMap.set(row.id, row.wallet_id);
+        }
+      }
+
+      for (const sweep of ringfencedSweeps) {
+        const paidTxId = sweep.bill_instance_id
+          ? billInstancePaidTxMap.get(sweep.bill_instance_id) ?? null
+          : null;
+        const walletId = paidTxId ? txWalletMap.get(paidTxId) ?? null : null;
+        if (walletId) {
+          const walletName = walletNameById.get(walletId);
+          if (walletName) {
+            sweepPaymentWallets[sweep.id] = { walletId, walletName };
+          }
+        }
+      }
+    }
+
     const payload: BootstrapPayload = {
       userId: user.id,
       email: user.email ?? null,
@@ -184,6 +253,7 @@ export async function GET() {
       billInstances,
       scheduledFutureBills,
       ringfencedSweeps,
+      sweepPaymentWallets,
       quickPresets,
       recentTransactions,
     };

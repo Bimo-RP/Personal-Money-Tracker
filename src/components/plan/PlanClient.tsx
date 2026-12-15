@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   CalendarClock,
@@ -56,6 +56,31 @@ export function PlanClient() {
   const [sweepFeeInput, setSweepFeeInput] = useState("0");
   const [submittingSweep, setSubmittingSweep] = useState(false);
 
+  // Dismiss Ring-Fenced Sweep Modal & Brief Confirmation Toast
+  const [dismissingSweep, setDismissingSweep] =
+    useState<SavingsSweepRow | null>(null);
+  const [submittingDismiss, setSubmittingDismiss] = useState(false);
+  const [dismissError, setDismissError] = useState<string | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toastText) return;
+    const timer = window.setTimeout(() => setToastText(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [toastText]);
+
+  useEffect(() => {
+    if (!dismissingSweep) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !submittingDismiss) {
+        setDismissingSweep(null);
+        setDismissError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dismissingSweep, submittingDismiss]);
+
   // Add / Edit Envelope Modal (RESETTING_BUFFER & HARD_CAP)
   const [showEnvModal, setShowEnvModal] = useState(false);
   const [editingEnvId, setEditingEnvId] = useState<string | null>(null);
@@ -99,6 +124,65 @@ export function PlanClient() {
     setPayNote("");
   }
 
+  function getSweepPaymentWallet(sweep: SavingsSweepRow): {
+    walletId: string | null;
+    walletName: string;
+    hasResolvedName: boolean;
+  } {
+    if (!data) {
+      return {
+        walletId: null,
+        walletName: "payment wallet",
+        hasResolvedName: false,
+      };
+    }
+    const fromBootstrap = data.sweepPaymentWallets?.[sweep.id];
+    if (fromBootstrap) {
+      return {
+        walletId: fromBootstrap.walletId,
+        walletName: fromBootstrap.walletName,
+        hasResolvedName: true,
+      };
+    }
+    if (sweep.bill_instance_id) {
+      const bi = data.billInstances.find(
+        (b) => b.instance.id === sweep.bill_instance_id
+      );
+      if (bi?.instance.paid_transaction_id) {
+        const tx = data.recentTransactions.find(
+          (t) => t.id === bi.instance.paid_transaction_id
+        );
+        if (tx) {
+          const wallet = data.wallets.find((w) => w.id === tx.wallet_id);
+          if (wallet) {
+            return {
+              walletId: wallet.id,
+              walletName: wallet.name,
+              hasResolvedName: true,
+            };
+          }
+        }
+      }
+      if (bi?.template.default_wallet_id) {
+        const wallet = data.wallets.find(
+          (w) => w.id === bi.template.default_wallet_id
+        );
+        if (wallet) {
+          return {
+            walletId: wallet.id,
+            walletName: wallet.name,
+            hasResolvedName: true,
+          };
+        }
+      }
+    }
+    return {
+      walletId: null,
+      walletName: "payment wallet",
+      hasResolvedName: false,
+    };
+  }
+
   function openSweepModal(sweep: SavingsSweepRow) {
     if (!data) return;
     const liquid = data.wallets.filter(
@@ -107,12 +191,55 @@ export function PlanClient() {
     const vaults = data.wallets.filter(
       (w) => !w.is_archived && w.is_savings_vault
     );
+    const paymentWallet = getSweepPaymentWallet(sweep);
     setSweepingItem(sweep);
-    setSweepSourceId(liquid[0]?.id ?? "");
+    setSweepSourceId(
+      paymentWallet.walletId &&
+        liquid.some((w) => w.id === paymentWallet.walletId)
+        ? paymentWallet.walletId
+        : (liquid[0]?.id ?? "")
+    );
     setSweepVaultId(
       data.settings.default_savings_vault_id || vaults[0]?.id || ""
     );
     setSweepFeeInput("0");
+  }
+
+  function openDismissModal(sweep: SavingsSweepRow) {
+    setDismissError(null);
+    setDismissingSweep(sweep);
+  }
+
+  async function handleConfirmDismissSweep() {
+    if (!dismissingSweep) return;
+    setDismissError(null);
+    setFeedback(null);
+
+    const amountLabel = formatIdr(dismissingSweep.amount);
+    const walletInfo = getSweepPaymentWallet(dismissingSweep);
+
+    setSubmittingDismiss(true);
+    try {
+      const res = await fetch(`/api/sweeps/${dismissingSweep.id}/dismiss`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDismissError(json.error ?? "Unable to dismiss prompt.");
+        return;
+      }
+
+      setDismissingSweep(null);
+      setDismissError(null);
+      await reload();
+      setToastText(
+        `Kept ${amountLabel} in your ${walletInfo.walletName}.`
+      );
+    } catch {
+      setDismissError("Network error dismissing prompt. Please try again.");
+    } finally {
+      setSubmittingDismiss(false);
+    }
   }
 
   function openCreateEnvelope() {
@@ -562,23 +689,44 @@ export function PlanClient() {
           </p>
 
           <div className="mt-3 space-y-2">
-            {data.ringfencedSweeps.map((sweep) => (
-              <div
-                key={sweep.id}
-                className="flex items-center justify-between gap-2 rounded-2xl bg-white/90 px-4 py-2.5 text-xs dark:bg-[#121215]"
-              >
-                <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {formatIdr(sweep.amount)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openSweepModal(sweep)}
-                  className="h-8 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+            {data.ringfencedSweeps.map((sweep) => {
+              const paymentWallet = getSweepPaymentWallet(sweep);
+              return (
+                <div
+                  key={sweep.id}
+                  className="flex items-center justify-between gap-2.5 rounded-2xl bg-white/90 px-4 py-2.5 text-xs dark:bg-[#121215]"
                 >
-                  Move to Vault
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <span className="block font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {formatIdr(sweep.amount)}
+                    </span>
+                    {paymentWallet.hasResolvedName && (
+                      <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        In {paymentWallet.walletName}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openSweepModal(sweep)}
+                      className="h-10 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 md:h-9"
+                    >
+                      Move to Vault
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDismissModal(sweep)}
+                      aria-label="Dismiss vault transfer"
+                      title="Dismiss vault transfer"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200/80 bg-zinc-100/90 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 md:h-9 md:w-9 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -1050,6 +1198,120 @@ export function PlanClient() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Dismiss Ring-Fenced Sweep Confirmation Modal */}
+      {dismissingSweep &&
+        (() => {
+          const paymentWallet = getSweepPaymentWallet(dismissingSweep);
+          const amountFormatted = formatIdr(dismissingSweep.amount);
+          const confirmLabel = paymentWallet.hasResolvedName
+            ? `Keep in ${paymentWallet.walletName}`
+            : "Keep in Wallet";
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[1px] sm:items-center sm:p-4"
+              onClick={() => {
+                if (!submittingDismiss) {
+                  setDismissingSweep(null);
+                  setDismissError(null);
+                }
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="dismiss-sweep-title"
+                aria-describedby="dismiss-sweep-desc"
+                className="w-full max-w-md rounded-t-3xl border border-zinc-200/70 bg-white p-6 shadow-2xl sm:rounded-3xl dark:border-zinc-800 dark:bg-[#141417]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h3
+                    id="dismiss-sweep-title"
+                    className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
+                  >
+                    Keep{" "}
+                    <span className="tabular-nums">{amountFormatted}</span> in
+                    your {paymentWallet.walletName}?
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={submittingDismiss}
+                    onClick={() => {
+                      setDismissingSweep(null);
+                      setDismissError(null);
+                    }}
+                    aria-label="Close dialog"
+                    className="rounded-full p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p
+                  id="dismiss-sweep-desc"
+                  className="mt-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300"
+                >
+                  Dismissing removes this Move to Vault prompt. Your{" "}
+                  <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {amountFormatted}
+                  </span>{" "}
+                  stays untouched in your {paymentWallet.walletName} balance.
+                </p>
+
+                {dismissError && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+                  >
+                    {dismissError}
+                  </p>
+                )}
+
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={submittingDismiss}
+                    onClick={() => {
+                      setDismissingSweep(null);
+                      setDismissError(null);
+                    }}
+                    className="h-10 rounded-full px-4 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submittingDismiss}
+                    onClick={handleConfirmDismissSweep}
+                    className="h-10 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                  >
+                    {submittingDismiss ? "Dismissing..." : confirmLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* Brief Confirmation Toast */}
+      {toastText && (
+        <div
+          role="status"
+          className="fixed bottom-[72px] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-2.5 rounded-full bg-zinc-900/95 px-4 py-2.5 text-xs font-medium text-zinc-50 shadow-lg backdrop-blur-md transition-all duration-200 md:bottom-6 dark:bg-zinc-100/95 dark:text-zinc-950"
+        >
+          <span className="truncate">{toastText}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setToastText(null)}
+            className="shrink-0 rounded-full p-1 opacity-70 transition-opacity hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

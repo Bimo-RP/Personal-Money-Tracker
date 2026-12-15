@@ -7,6 +7,7 @@ import type {
   RecurringBillRow,
   SavingsSweepRow,
   SpendLayer,
+  SweepStatus,
   TransactionRow,
   UserSettingsRow,
   WalletRow,
@@ -172,6 +173,13 @@ export interface SyncMutation {
   lastError?: string;
 }
 
+export type { SweepStatus };
+
+export interface SweepPaymentWalletInfo {
+  walletId: string;
+  walletName: string;
+}
+
 export interface BootstrapPayload {
   userId: string;
   email: string | null;
@@ -189,6 +197,8 @@ export interface BootstrapPayload {
   billInstances: BillInstanceWithTemplate[];
   scheduledFutureBills: RecurringBillRow[];
   ringfencedSweeps: SavingsSweepRow[];
+  /** Payment wallet lookup for each pending ring-fenced sweep (keyed by sweep.id) */
+  sweepPaymentWallets?: Record<string, SweepPaymentWalletInfo>;
   quickPresets: QuickPresetRow[];
   recentTransactions: TransactionRow[];
 }

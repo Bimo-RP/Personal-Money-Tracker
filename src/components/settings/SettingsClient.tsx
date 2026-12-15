@@ -215,7 +215,7 @@ export function SettingsClient() {
             required
             value={effectiveCycleDay}
             onChange={(e) => setCycleDay(e.target.value)}
-            className="w-24 rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-sm tabular-nums dark:border-zinc-800"
+            className="w-24 rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
             Default 1 (calendar month). Set to your payday (e.g., 25) to align
@@ -278,7 +278,7 @@ export function SettingsClient() {
             id="default_vault"
             value={effectiveVaultId}
             onChange={(e) => setDefaultVaultId(e.target.value)}
-            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm dark:border-zinc-800 dark:bg-[#121215]"
+            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-[#121215] dark:text-zinc-100"
           >
             <option value="">None (use Ring-Fence fallback)</option>
             {activeVaults.map((v) => (
@@ -362,7 +362,7 @@ export function SettingsClient() {
             value={presetLabel}
             onChange={(e) => setPresetLabel(e.target.value)}
             placeholder="Label (e.g. Warteg Lunch)"
-            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs dark:border-zinc-800"
+            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <input
             type="text"
@@ -370,20 +370,20 @@ export function SettingsClient() {
             value={presetAmount}
             onChange={(e) => setPresetAmount(e.target.value)}
             placeholder="Amount (e.g. 20k)"
-            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs tabular-nums dark:border-zinc-800"
+            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <input
             type="text"
             value={presetFee}
             onChange={(e) => setPresetFee(e.target.value)}
             placeholder="Delivery fee (optional)"
-            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs tabular-nums dark:border-zinc-800"
+            className="rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <div className="grid grid-cols-2 gap-2">
             <select
               value={presetLayer}
               onChange={(e) => setPresetLayer(e.target.value as SpendLayer)}
-              className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-xs dark:border-zinc-800 dark:bg-[#121215]"
+              className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#121215] dark:text-zinc-100"
             >
               <option value="BASE_NEED">Base Need</option>
               <option value="CONVENIENCE_LEAK">Convenience</option>
@@ -391,7 +391,7 @@ export function SettingsClient() {
             <select
               value={presetWalletId || liquidWallets[0]?.id || ""}
               onChange={(e) => setPresetWalletId(e.target.value)}
-              className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-xs dark:border-zinc-800 dark:bg-[#121215]"
+              className="rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#121215] dark:text-zinc-100"
             >
               {liquidWallets.map((w) => (
                 <option key={w.id} value={w.id}>

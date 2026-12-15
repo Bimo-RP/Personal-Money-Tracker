@@ -824,7 +824,7 @@ export function PlanClient() {
                   value={billName}
                   onChange={(e) => setBillName(e.target.value)}
                   placeholder="e.g. PLN Electricity, Gym Membership"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
@@ -839,7 +839,7 @@ export function PlanClient() {
                     value={billCeilingInput}
                     onChange={(e) => setBillCeilingInput(e.target.value)}
                     placeholder="e.g. 300k"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
                 <div className="space-y-1">
@@ -853,7 +853,7 @@ export function PlanClient() {
                     required
                     value={billingDay}
                     onChange={(e) => setBillingDay(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -885,7 +885,7 @@ export function PlanClient() {
                     required
                     value={billStartDate}
                     onChange={(e) => setBillStartDate(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   />
                 )}
               </div>
@@ -969,7 +969,7 @@ export function PlanClient() {
                 <select
                   value={payWalletId}
                   onChange={(e) => setPayWalletId(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                 >
                   {liquidWallets.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -989,7 +989,7 @@ export function PlanClient() {
                     required
                     value={payActualInput}
                     onChange={(e) => setPayActualInput(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1001,7 +1001,7 @@ export function PlanClient() {
                     value={payFeeInput}
                     onChange={(e) => setPayFeeInput(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -1089,7 +1089,7 @@ export function PlanClient() {
                   <select
                     value={sweepSourceId}
                     onChange={(e) => setSweepSourceId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   >
                     {liquidWallets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -1106,7 +1106,7 @@ export function PlanClient() {
                   <select
                     value={sweepVaultId}
                     onChange={(e) => setSweepVaultId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   >
                     {savingsVaults.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -1125,7 +1125,7 @@ export function PlanClient() {
                     value={sweepFeeInput}
                     onChange={(e) => setSweepFeeInput(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
 
@@ -1186,7 +1186,7 @@ export function PlanClient() {
                   value={envName}
                   onChange={(e) => setEnvName(e.target.value)}
                   placeholder="e.g. Water & Toiletries, Hangouts"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
@@ -1199,7 +1199,7 @@ export function PlanClient() {
                       e.target.value as "RESETTING_BUFFER" | "HARD_CAP"
                     )
                   }
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm dark:border-zinc-800 dark:bg-[#141417]"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                 >
                   <option value="RESETTING_BUFFER">
                     Resetting Monthly Buffer
@@ -1218,7 +1218,7 @@ export function PlanClient() {
                   value={envAllocInput}
                   onChange={(e) => setEnvAllocInput(e.target.value)}
                   placeholder="e.g. 300k"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
@@ -1280,7 +1280,7 @@ export function PlanClient() {
                 <select
                   value={envSpendWalletId}
                   onChange={(e) => setEnvSpendWalletId(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                 >
                   {liquidWallets.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -1300,7 +1300,7 @@ export function PlanClient() {
                   value={envSpendAmountInput}
                   onChange={(e) => setEnvSpendAmountInput(e.target.value)}
                   placeholder="e.g. 80k"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
@@ -1330,7 +1330,7 @@ export function PlanClient() {
                   value={envSpendNote}
                   onChange={(e) => setEnvSpendNote(e.target.value)}
                   placeholder="e.g. Galon + soap"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 

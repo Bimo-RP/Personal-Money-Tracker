@@ -522,7 +522,7 @@ export function WalletsClient() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. BCA, GoPay, Cash"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
@@ -536,7 +536,7 @@ export function WalletsClient() {
                     onChange={(e) =>
                       setWalletType(e.target.value as WalletType)
                     }
-                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm dark:border-zinc-800 dark:bg-[#141417]"
+                    className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   >
                     <option value="BANK">Bank</option>
                     <option value="E_WALLET">E-Wallet</option>
@@ -554,7 +554,7 @@ export function WalletsClient() {
                     value={initialBalanceInput}
                     onChange={(e) => setInitialBalanceInput(e.target.value)}
                     placeholder="e.g. 3jt"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -639,7 +639,7 @@ export function WalletsClient() {
                   <select
                     value={sourceWalletId}
                     onChange={(e) => setSourceWalletId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                    className="w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   >
                     {activeWallets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -655,7 +655,7 @@ export function WalletsClient() {
                   <select
                     value={destWalletId}
                     onChange={(e) => setDestWalletId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-xs dark:border-zinc-800 dark:bg-[#141417]"
+                    className="w-full rounded-xl border border-zinc-200 bg-white px-2.5 py-2.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-[#141417] dark:text-zinc-100"
                   >
                     {activeWallets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -678,7 +678,7 @@ export function WalletsClient() {
                     value={transferAmountInput}
                     onChange={(e) => setTransferAmountInput(e.target.value)}
                     placeholder="e.g. 500k"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
                 <div className="space-y-1">
@@ -690,7 +690,7 @@ export function WalletsClient() {
                     value={transferFeeInput}
                     onChange={(e) => setTransferFeeInput(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums dark:border-zinc-800"
+                    className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2.5 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -710,7 +710,7 @@ export function WalletsClient() {
                   value={transferNote}
                   onChange={(e) => setTransferNote(e.target.value)}
                   placeholder="e.g. Top up GoPay"
-                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs dark:border-zinc-800"
+                  className="w-full rounded-xl border border-zinc-200 bg-transparent px-3.5 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 

@@ -174,7 +174,7 @@ export function QuickSyncModal({
               value={actualInput}
               onChange={(e) => setActualInput(e.target.value)}
               placeholder="e.g. 2.208.000"
-              className="w-full rounded-xl bg-zinc-100/90 px-3.5 py-2.5 text-lg font-semibold tabular-nums outline-none transition-colors focus:bg-zinc-100 focus:ring-2 focus:ring-zinc-900/10 dark:bg-zinc-900 dark:focus:ring-zinc-100/15"
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-100 px-3.5 py-2.5 text-lg font-semibold text-zinc-900 tabular-nums outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:bg-zinc-800 dark:focus:ring-zinc-100/15"
             />
           </div>
 
@@ -228,7 +228,7 @@ export function QuickSyncModal({
                       setAffectsDailyMeter(false);
                     }
                   }}
-                  className="w-full rounded-xl bg-white px-3 py-2 text-xs outline-none shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-zinc-950"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 outline-none shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
                 >
                   <option value="">
                     None — log as Uncounted Restock / Micro-Leak
@@ -301,7 +301,7 @@ export function QuickSyncModal({
                   ? "e.g. Unlogged galon + parking micro-leaks"
                   : "e.g. Bank interest / cashback"
               }
-              className="w-full rounded-xl bg-zinc-100/80 px-3 py-2 text-xs outline-none transition-colors focus:bg-zinc-100 dark:bg-zinc-900"
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:bg-zinc-800 dark:focus:ring-zinc-100/15"
             />
           </div>
 

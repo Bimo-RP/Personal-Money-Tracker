@@ -114,9 +114,33 @@ export function getWibDateTimeParts(
   };
 }
 
+const WIB_SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
 export function formatWibTime(input: Date | string): string {
   const { hour, minute } = getWibDateTimeParts(input);
   return `${pad2(hour)}:${pad2(minute)}`;
+}
+
+/**
+ * Deterministic Asia/Jakarta (WIB) short date display, e.g. "15 Dec 2026".
+ * Avoids Intl locale drift between Node SSR and mobile/desktop browsers.
+ */
+export function formatWibShortDate(input: Date | string): string {
+  const { day, month, year } = getWibDateTimeParts(input);
+  return `${day} ${WIB_SHORT_MONTHS[month - 1]} ${year}`;
 }
 
 export function isMonthKey(value: string): boolean {

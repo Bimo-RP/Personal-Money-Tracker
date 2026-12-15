@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  History,
   Pencil,
   PiggyBank,
   Plus,
@@ -12,7 +13,10 @@ import {
 } from "lucide-react";
 import { useBootstrap } from "@/lib/hooks/useBootstrap";
 import { formatIdr, parseIdrInput } from "@/lib/finance/idr";
-import { addDaysToIsoDate } from "@/lib/finance/timezone";
+import {
+  addDaysToIsoDate,
+  formatWibShortDate,
+} from "@/lib/finance/timezone";
 import { computeBillVariance } from "@/lib/finance/safe-to-spend";
 import type { BillInstanceWithTemplate, EnvelopeWithSpend } from "@/types/domain";
 import type { SavingsSweepRow } from "@/types/database";
@@ -62,6 +66,7 @@ export function PlanClient() {
   const [submittingDismiss, setSubmittingDismiss] = useState(false);
   const [dismissError, setDismissError] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [showAllSweepHistory, setShowAllSweepHistory] = useState(false);
 
   useEffect(() => {
     if (!toastText) return;
@@ -597,6 +602,10 @@ export function PlanClient() {
     (acc, e) => acc + e.remainingAllocation,
     0
   );
+  const sweepHistory = data.sweepHistory ?? [];
+  const visibleSweepHistory = showAllSweepHistory
+    ? sweepHistory
+    : sweepHistory.slice(0, 5);
 
   const payActualParsed = parseIdrInput(payActualInput);
   const payFeeParsed = payFeeInput.trim() ? parseIdrInput(payFeeInput) : 0;
@@ -935,6 +944,79 @@ export function PlanClient() {
                 </span>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Brief Saved Money History — Quiet Muted Section at Bottom (No Vault Balances) */}
+      {sweepHistory.length > 0 && (
+        <section aria-label="Saved Money History" className="space-y-2 pt-1">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-400 dark:text-zinc-500">
+              <History className="h-3.5 w-3.5" />
+              <span>Saved Money History</span>
+            </div>
+            {sweepHistory.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllSweepHistory((prev) => !prev)}
+                className="text-[11px] font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+              >
+                {showAllSweepHistory
+                  ? "Show less"
+                  : `Show all (${sweepHistory.length})`}
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-zinc-200/60 rounded-2xl bg-zinc-100/70 px-5 dark:divide-zinc-800/60 dark:bg-zinc-900/40">
+            {visibleSweepHistory.map((item) => {
+              const sourceSublabel =
+                item.sourceKind === "ENVELOPE"
+                  ? "Envelope surplus"
+                  : "Saved from bill ceiling";
+              const statusLabel =
+                item.status === "TRANSFERRED"
+                  ? "Moved to Vault"
+                  : item.status === "DISMISSED"
+                    ? item.paymentWalletName
+                      ? `Kept in ${item.paymentWalletName}`
+                      : "Kept in Wallet"
+                    : "Pending";
+              const statusClassName =
+                item.status === "TRANSFERRED"
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : item.status === "DISMISSED"
+                    ? "bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 py-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-zinc-800 dark:text-zinc-200">
+                      {item.sourceName}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {formatWibShortDate(item.eventAt)} · {sourceSublabel}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                    <span className="font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">
+                      {formatIdr(item.amount)}
+                    </span>
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${statusClassName}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

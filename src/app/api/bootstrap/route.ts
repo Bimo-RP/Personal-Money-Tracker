@@ -3,6 +3,7 @@ import { jsonErrorNoStore, jsonNoStore } from "@/lib/http/response";
 import {
   addDaysToIsoDate,
   getBudgetCycleBounds,
+  getWibDateString,
   isBillScheduledFuture,
 } from "@/lib/finance/timezone";
 import {
@@ -11,8 +12,13 @@ import {
   computeSafeToSpendState,
 } from "@/lib/finance/safe-to-spend";
 import { handleRouteError, mapPostgrestError } from "@/lib/validation/finance";
-import type { BootstrapPayload, SweepPaymentWalletInfo } from "@/types/domain";
-import type { RecurringBillRow } from "@/types/database";
+import type {
+  BootstrapPayload,
+  SweepHistoryItem,
+  SweepPaymentWalletInfo,
+  SweepSourceKind,
+} from "@/types/domain";
+import type { RecurringBillRow, SweepStatus } from "@/types/database";
 
 export async function GET() {
   try {
@@ -53,6 +59,7 @@ export async function GET() {
       recurringBillsRes,
       billInstancesRes,
       sweepsRes,
+      sweepHistoryRes,
       presetsRes,
       cycleTxRes,
       recentTxRes,
@@ -90,6 +97,11 @@ export async function GET() {
         .eq("status", "RINGFENCED")
         .order("created_at", { ascending: true }),
       supabase
+        .from("savings_sweeps")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
         .from("quick_presets")
         .select("*")
         .order("sort_order", { ascending: true })
@@ -114,6 +126,7 @@ export async function GET() {
       recurringBillsRes,
       billInstancesRes,
       sweepsRes,
+      sweepHistoryRes,
       presetsRes,
       cycleTxRes,
       recentTxRes,
@@ -129,6 +142,7 @@ export async function GET() {
     const recurringBills = recurringBillsRes.data ?? [];
     const billInstancesRaw = billInstancesRes.data ?? [];
     const ringfencedSweeps = sweepsRes.data ?? [];
+    const allHistorySweepsRaw = sweepHistoryRes.data ?? [];
     const quickPresets = presetsRes.data ?? [];
     const cycleTransactions = cycleTxRes.data ?? [];
     const recentTransactions = recentTxRes.data ?? [];
@@ -167,29 +181,86 @@ export async function GET() {
 
     const netWorth = computeNetWorthSummary(wallets, ringfencedSweeps);
 
-    // Resolve the payment wallet used for each pending RINGFENCED bill sweep
-    const sweepPaymentWallets: Record<string, SweepPaymentWalletInfo> = {};
-    if (ringfencedSweeps.length > 0) {
-      const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
-      const billInstancePaidTxMap = new Map<string, string | null>(
-        billInstancesRaw.map((bi) => [bi.id, bi.paid_transaction_id])
-      );
-      const missingBillInstanceIds = ringfencedSweeps
-        .map((s) => s.bill_instance_id)
-        .filter(
-          (id): id is string =>
-            typeof id === "string" && !billInstancePaidTxMap.has(id)
-        );
+    // Merge RINGFENCED + recent history sweeps cleanly by ID for shared metadata lookup
+    const combinedSweepMap = new Map(
+      allHistorySweepsRaw.map((s) => [s.id, s])
+    );
+    for (const s of ringfencedSweeps) {
+      if (!combinedSweepMap.has(s.id)) {
+        combinedSweepMap.set(s.id, s);
+      }
+    }
+    const combinedSweeps = Array.from(combinedSweepMap.values());
 
-      if (missingBillInstanceIds.length > 0) {
-        const { data: extraInstances, error: extraBiError } = await supabase
-          .from("bill_instances")
-          .select("id, paid_transaction_id")
-          .in("id", missingBillInstanceIds);
-        if (extraBiError) return mapPostgrestError(extraBiError);
-        for (const row of extraInstances ?? []) {
-          billInstancePaidTxMap.set(row.id, row.paid_transaction_id);
-        }
+    // Resolve source names (bill/envelope) and liquid payment wallets without exposing vault balances
+    const sweepPaymentWallets: Record<string, SweepPaymentWalletInfo> = {};
+    let sweepHistory: SweepHistoryItem[] = [];
+
+    if (combinedSweeps.length > 0) {
+      const walletById = new Map(wallets.map((w) => [w.id, w]));
+      const envelopeNameById = new Map(envelopes.map((e) => [e.id, e.name]));
+
+      const billInstanceMetaMap = new Map<
+        string,
+        { recurringBillId: string; paidTransactionId: string | null }
+      >(
+        billInstancesRaw.map((bi) => [
+          bi.id,
+          {
+            recurringBillId: bi.recurring_bill_id,
+            paidTransactionId: bi.paid_transaction_id,
+          },
+        ])
+      );
+
+      const missingBillInstanceIds = Array.from(
+        new Set(
+          combinedSweeps
+            .map((s) => s.bill_instance_id)
+            .filter(
+              (id): id is string =>
+                typeof id === "string" && !billInstanceMetaMap.has(id)
+            )
+        )
+      );
+
+      const missingEnvelopeIds = Array.from(
+        new Set(
+          combinedSweeps
+            .map((s) => s.envelope_id)
+            .filter(
+              (id): id is string =>
+                typeof id === "string" && !envelopeNameById.has(id)
+            )
+        )
+      );
+
+      const [extraBiRes, extraEnvRes] = await Promise.all([
+        missingBillInstanceIds.length > 0
+          ? supabase
+              .from("bill_instances")
+              .select("id, recurring_bill_id, paid_transaction_id")
+              .in("id", missingBillInstanceIds)
+          : Promise.resolve({ data: [], error: null }),
+        missingEnvelopeIds.length > 0
+          ? supabase
+              .from("envelopes")
+              .select("id, name")
+              .in("id", missingEnvelopeIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+      if (extraBiRes.error) return mapPostgrestError(extraBiRes.error);
+      if (extraEnvRes.error) return mapPostgrestError(extraEnvRes.error);
+
+      for (const row of extraBiRes.data ?? []) {
+        billInstanceMetaMap.set(row.id, {
+          recurringBillId: row.recurring_bill_id,
+          paidTransactionId: row.paid_transaction_id,
+        });
+      }
+      for (const row of extraEnvRes.data ?? []) {
+        envelopeNameById.set(row.id, row.name);
       }
 
       const txWalletMap = new Map<string, string>();
@@ -200,40 +271,112 @@ export async function GET() {
         txWalletMap.set(tx.id, tx.wallet_id);
       }
 
-      const missingTxIds = ringfencedSweeps
-        .map((s) =>
-          s.bill_instance_id
-            ? billInstancePaidTxMap.get(s.bill_instance_id) ?? null
-            : null
-        )
-        .filter(
-          (txId): txId is string =>
-            typeof txId === "string" && !txWalletMap.has(txId)
-        );
+      const neededTxIds = new Set<string>();
+      for (const sweep of combinedSweeps) {
+        if (sweep.bill_instance_id) {
+          const paidTxId =
+            billInstanceMetaMap.get(sweep.bill_instance_id)?.paidTransactionId ??
+            null;
+          if (paidTxId && !txWalletMap.has(paidTxId)) {
+            neededTxIds.add(paidTxId);
+          }
+        }
+        if (
+          sweep.transfer_transaction_id &&
+          !txWalletMap.has(sweep.transfer_transaction_id)
+        ) {
+          neededTxIds.add(sweep.transfer_transaction_id);
+        }
+      }
 
-      if (missingTxIds.length > 0) {
+      if (neededTxIds.size > 0) {
         const { data: extraTxs, error: extraTxError } = await supabase
           .from("transactions")
           .select("id, wallet_id")
-          .in("id", missingTxIds);
+          .in("id", Array.from(neededTxIds));
         if (extraTxError) return mapPostgrestError(extraTxError);
         for (const row of extraTxs ?? []) {
           txWalletMap.set(row.id, row.wallet_id);
         }
       }
 
-      for (const sweep of ringfencedSweeps) {
-        const paidTxId = sweep.bill_instance_id
-          ? billInstancePaidTxMap.get(sweep.bill_instance_id) ?? null
-          : null;
-        const walletId = paidTxId ? txWalletMap.get(paidTxId) ?? null : null;
-        if (walletId) {
-          const walletName = walletNameById.get(walletId);
-          if (walletName) {
-            sweepPaymentWallets[sweep.id] = { walletId, walletName };
+      const resolveLiquidPaymentWallet = (
+        sweep: (typeof combinedSweeps)[number]
+      ): SweepPaymentWalletInfo | null => {
+        const biMeta = sweep.bill_instance_id
+          ? billInstanceMetaMap.get(sweep.bill_instance_id)
+          : undefined;
+        const paidTxId = biMeta?.paidTransactionId ?? null;
+        const candidateIds: Array<string | null> = [
+          paidTxId ? (txWalletMap.get(paidTxId) ?? null) : null,
+          sweep.transfer_transaction_id
+            ? (txWalletMap.get(sweep.transfer_transaction_id) ?? null)
+            : null,
+          biMeta
+            ? (templateById.get(biMeta.recurringBillId)?.default_wallet_id ??
+              null)
+            : null,
+        ];
+        for (const candidateId of candidateIds) {
+          if (!candidateId) continue;
+          const wallet = walletById.get(candidateId);
+          if (wallet && !wallet.is_savings_vault) {
+            return { walletId: wallet.id, walletName: wallet.name };
           }
         }
+        return null;
+      };
+
+      for (const sweep of ringfencedSweeps) {
+        const paymentWallet = resolveLiquidPaymentWallet(sweep);
+        if (paymentWallet) {
+          sweepPaymentWallets[sweep.id] = paymentWallet;
+        }
       }
+
+      sweepHistory = combinedSweeps
+        .map((sweep): SweepHistoryItem => {
+          const status: SweepStatus =
+            sweep.status === "TRANSFERRED" || sweep.status === "DISMISSED"
+              ? sweep.status
+              : "RINGFENCED";
+
+          let sourceKind: SweepSourceKind = "OTHER";
+          let sourceName = "Bill Ceiling Savings";
+
+          if (sweep.bill_instance_id) {
+            sourceKind = "BILL";
+            const biMeta = billInstanceMetaMap.get(sweep.bill_instance_id);
+            const template = biMeta
+              ? templateById.get(biMeta.recurringBillId)
+              : undefined;
+            sourceName = template?.name ?? "Recurring Bill";
+          } else if (sweep.envelope_id) {
+            sourceKind = "ENVELOPE";
+            sourceName =
+              envelopeNameById.get(sweep.envelope_id) ?? "Monthly Envelope";
+          }
+
+          const paymentWallet = resolveLiquidPaymentWallet(sweep);
+          const eventAt =
+            status === "TRANSFERRED"
+              ? (sweep.transferred_at ?? sweep.created_at)
+              : status === "DISMISSED"
+                ? (sweep.dismissed_at ?? sweep.created_at)
+                : sweep.created_at;
+
+          return {
+            id: sweep.id,
+            amount: sweep.amount,
+            status,
+            sourceKind,
+            sourceName,
+            paymentWalletName: paymentWallet?.walletName ?? null,
+            eventAt,
+            dateWib: getWibDateString(eventAt),
+          };
+        })
+        .sort((a, b) => Date.parse(b.eventAt) - Date.parse(a.eventAt));
     }
 
     const payload: BootstrapPayload = {
@@ -254,6 +397,7 @@ export async function GET() {
       scheduledFutureBills,
       ringfencedSweeps,
       sweepPaymentWallets,
+      sweepHistory,
       quickPresets,
       recentTransactions,
     };

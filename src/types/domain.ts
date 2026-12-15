@@ -180,6 +180,22 @@ export interface SweepPaymentWalletInfo {
   walletName: string;
 }
 
+export type SweepSourceKind = "BILL" | "ENVELOPE" | "OTHER";
+
+export interface SweepHistoryItem {
+  id: string;
+  amount: IdrAmount;
+  status: SweepStatus;
+  sourceKind: SweepSourceKind;
+  sourceName: string;
+  /** Source liquid payment wallet name only (never exposes Savings Vault balances) */
+  paymentWalletName: string | null;
+  /** Authoritative event timestamp: transferred_at / dismissed_at / created_at */
+  eventAt: string;
+  /** YYYY-MM-DD in Asia/Jakarta (WIB) */
+  dateWib: string;
+}
+
 export interface BootstrapPayload {
   userId: string;
   email: string | null;
@@ -199,6 +215,8 @@ export interface BootstrapPayload {
   ringfencedSweeps: SavingsSweepRow[];
   /** Payment wallet lookup for each pending ring-fenced sweep (keyed by sweep.id) */
   sweepPaymentWallets?: Record<string, SweepPaymentWalletInfo>;
+  /** Lightweight reverse-chronological savings sweep history for /plan (vault balances excluded) */
+  sweepHistory?: SweepHistoryItem[];
   quickPresets: QuickPresetRow[];
   recentTransactions: TransactionRow[];
 }

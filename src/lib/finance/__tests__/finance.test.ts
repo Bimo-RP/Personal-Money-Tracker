@@ -10,6 +10,7 @@ import {
 } from "../idr";
 import {
   computeDaysRemaining,
+  formatWibShortDate,
   getBudgetCycleBounds,
   getWibDateString,
   isBillActiveInCycle,
@@ -79,6 +80,9 @@ describe("timezone.ts — Asia/Jakarta (WIB, UTC+7) boundaries & cycles", () => 
     // 2026-12-11T17:00:00Z === 2026-12-12 00:00:00 WIB
     assert.equal(getWibDateString("2026-12-11T17:00:00Z"), "2026-12-12");
     assert.equal(wibDateToMidnightIso("2026-12-12"), "2026-12-12T00:00:00+07:00");
+    assert.equal(formatWibShortDate("2026-12-14T16:59:59Z"), "14 Dec 2026");
+    assert.equal(formatWibShortDate("2026-12-14T17:00:00Z"), "15 Dec 2026");
+    assert.equal(formatWibShortDate("2026-01-05T03:00:00+07:00"), "5 Jan 2026");
   });
 
   it("matches SQL get_budget_cycle_bounds for calendar and payday cycles", () => {

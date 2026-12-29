@@ -26,6 +26,13 @@ function copyCookies(from: NextResponse, to: NextResponse): NextResponse {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  // Server-to-server cron routes authenticate strictly via Bearer CRON_SECRET inside the route handler
+  if (pathname.startsWith("/api/cron/")) {
+    return applyPrivateHeaders(NextResponse.next({ request }));
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const { url, anonKey } = getSupabaseEnv();
@@ -51,7 +58,6 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname, search } = request.nextUrl;
   const publicRoute = isPublicPath(pathname);
 
   if (!user && !publicRoute) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Archive,
   ArrowLeftRight,
@@ -27,7 +28,12 @@ function WalletTypeIcon({ type }: { type: string }) {
 }
 
 export function WalletsClient() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { data, loading, error, reload } = useBootstrap();
+  const quickSyncParam =
+    searchParams.get("quickSync")?.trim().toLowerCase() ?? null;
+  const [quickSyncDismissed, setQuickSyncDismissed] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     text: string;
@@ -55,6 +61,48 @@ export function WalletsClient() {
   const [quickSyncWallet, setQuickSyncWallet] = useState<WalletRow | null>(
     null
   );
+
+  const liquidWalletsMemo = useMemo(
+    () =>
+      (data?.wallets ?? []).filter(
+        (w) => !w.is_archived && !w.is_savings_vault
+      ),
+    [data?.wallets]
+  );
+
+  const deepLinkedQuickSyncWallet = useMemo(() => {
+    if (!quickSyncParam || quickSyncDismissed) return null;
+    if (quickSyncParam === "cash") {
+      return (
+        liquidWalletsMemo.find((w) => w.wallet_type === "CASH") ??
+        liquidWalletsMemo.find((w) =>
+          w.name.toLowerCase().includes("cash")
+        ) ??
+        null
+      );
+    }
+    return (
+      liquidWalletsMemo.find(
+        (w) =>
+          w.id === quickSyncParam ||
+          w.wallet_type.toLowerCase() === quickSyncParam ||
+          w.name.toLowerCase() === quickSyncParam
+      ) ?? null
+    );
+  }, [liquidWalletsMemo, quickSyncParam, quickSyncDismissed]);
+
+  const activeQuickSyncWallet = quickSyncWallet ?? deepLinkedQuickSyncWallet;
+
+  function handleCloseQuickSync() {
+    setQuickSyncWallet(null);
+    if (quickSyncParam) {
+      setQuickSyncDismissed(true);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("quickSync");
+      const qs = nextParams.toString();
+      router.replace(qs ? `/wallets?${qs}` : "/wallets", { scroll: false });
+    }
+  }
 
   async function handleCreateWallet(e: FormEvent) {
     e.preventDefault();
@@ -736,12 +784,13 @@ export function WalletsClient() {
       )}
 
       {/* 1-Tap Quick Sync Balance Reconciliation Sheet */}
-      {quickSyncWallet && (
+      {activeQuickSyncWallet && (
         <QuickSyncModal
-          wallet={quickSyncWallet}
+          wallet={activeQuickSyncWallet}
           envelopes={data.envelopes}
-          onClose={() => setQuickSyncWallet(null)}
+          onClose={handleCloseQuickSync}
           onSuccess={async (msg) => {
+            handleCloseQuickSync();
             setFeedback({ type: "success", text: msg });
             await reload();
           }}

@@ -39,6 +39,9 @@ function makeBaseBootstrap(): BootstrapPayload {
       cycle_start_day: 1,
       bill_variance_sweep_mode: "RINGFENCE",
       default_savings_vault_id: "00000000-0000-4000-8000-000000000010",
+      daily_reminder_enabled: false,
+      daily_reminder_time_wib: "21:00",
+      last_reminded_wib_date: null,
       created_at: "2026-12-01T00:00:00Z",
       updated_at: "2026-12-01T00:00:00Z",
     },
@@ -368,6 +371,45 @@ describe("optimistic.ts — Whole-Rupiah optimistic Safe-to-Spend & wallet patch
     assert.equal(patched.safeToSpend.remainingToday, 80_000);
     assert.equal(patched.wallets[0].current_balance, 500_000);
   });
+
+  it("deducts Yesterday offline expenses from liquid wallet & history WITHOUT reducing today's Remaining Today", () => {
+    const base = makeBaseBootstrap();
+
+    const patched = applyOptimisticMutations(base, [
+      {
+        clientMutationId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        endpoint: "/api/transactions",
+        method: "POST",
+        payload: {
+          type: "EXPENSE",
+          wallet_id: base.wallets[0].id, // GoPay (500,000)
+          amount: 35_000,
+          fee_amount: 5_000,
+          spend_layer: "BASE_NEED",
+          note: "Forgotten yesterday dinner",
+          // Snapshot date is 2026-12-12 WIB -> 2026-12-11T12:00:00+07:00 is Yesterday WIB
+          occurred_at: "2026-12-11T12:00:00+07:00",
+        },
+        createdAt: "2026-12-12T09:00:00+07:00",
+        retries: 0,
+        status: "PENDING",
+      },
+    ]);
+
+    // Today's Remaining Today and spentToday MUST remain untouched
+    assert.equal(patched.safeToSpend.spentToday, 20_000);
+    assert.equal(patched.safeToSpend.remainingToday, 80_000);
+    // Selected liquid wallet & unified liquid cash still drop by 40,000
+    assert.equal(patched.wallets[0].current_balance, 460_000);
+    assert.equal(patched.netWorth.liquidCashTotal, 2_240_000);
+    // Backdated entry still appears in recentTransactions
+    assert.equal(patched.recentTransactions.length, 1);
+    assert.equal(patched.recentTransactions[0].note, "Forgotten yesterday dinner");
+    assert.equal(
+      patched.recentTransactions[0].occurred_at,
+      "2026-12-11T12:00:00+07:00"
+    );
+  });
 });
 
 describe("public/sw.js & sw-policy.ts — strict static-only caching policy", () => {
@@ -378,13 +420,30 @@ describe("public/sw.js & sw-policy.ts — strict static-only caching policy", ()
     path.resolve(process.cwd(), "public", "sw.js"),
     "utf8"
   );
+  const swListeners = new Map<string, Array<(event: unknown) => void>>();
+  const shownNotifications: Array<{ title: string; options: Record<string, unknown> }> = [];
   const swContext: Record<string, unknown> = {
     URL,
+    Set,
     self: {
       location: { origin: ORIGIN },
-      addEventListener: () => undefined,
+      addEventListener: (name: string, fn: (event: unknown) => void) => {
+        const list = swListeners.get(name) ?? [];
+        list.push(fn);
+        swListeners.set(name, list);
+      },
       skipWaiting: () => Promise.resolve(),
-      clients: { claim: () => Promise.resolve() },
+      clients: {
+        claim: () => Promise.resolve(),
+        matchAll: () => Promise.resolve([]),
+        openWindow: () => Promise.resolve(null),
+      },
+      registration: {
+        showNotification: (title: string, options: Record<string, unknown>) => {
+          shownNotifications.push({ title, options });
+          return Promise.resolve();
+        },
+      },
     },
     caches: { open: () => Promise.resolve(), keys: () => Promise.resolve([]) },
   };
@@ -454,6 +513,16 @@ describe("public/sw.js & sw-policy.ts — strict static-only caching policy", ()
       { url: `${ORIGIN}/api/transactions`, method: "POST" },
       false,
       "POST /api/transactions"
+    );
+    assertBoth(
+      { url: `${ORIGIN}/api/push/subscribe`, method: "GET" },
+      false,
+      "/api/push/subscribe"
+    );
+    assertBoth(
+      { url: `${ORIGIN}/api/cron/daily-reminder`, method: "GET" },
+      false,
+      "/api/cron/daily-reminder"
     );
     assertBoth(
       {
@@ -556,6 +625,47 @@ describe("public/sw.js & sw-policy.ts — strict static-only caching policy", ()
         }),
       }),
       true
+    );
+  });
+
+  it("registers push and notificationclick listeners with privacy-safe defaults and safe target routing", async () => {
+    assert.ok((swListeners.get("push")?.length ?? 0) >= 1, "sw.js must register a push listener");
+    assert.ok(
+      (swListeners.get("notificationclick")?.length ?? 0) >= 1,
+      "sw.js must register a notificationclick listener"
+    );
+
+    const resolveTarget = swContext.resolveNotificationTargetUrl as (
+      action: string,
+      dataUrl?: string
+    ) => string;
+    assert.equal(resolveTarget("quick-sync-cash", "/capture"), "/wallets?quickSync=cash");
+    assert.equal(resolveTarget("log-expense", "/wallets?quickSync=cash"), "/capture");
+    assert.equal(resolveTarget("", "/capture?wallet=cash"), "/capture?wallet=cash");
+    assert.equal(resolveTarget("", "https://evil.example/phish"), "/capture");
+
+    const waitPromises: Promise<unknown>[] = [];
+    const pushHandler = swListeners.get("push")![0];
+    pushHandler({
+      data: {
+        json: () => ({
+          title: "Evening check-in",
+          body: "Any cash or e-wallet spending left to log before midnight WIB?",
+          url: "/capture",
+        }),
+      },
+      waitUntil: (p: Promise<unknown>) => waitPromises.push(p),
+    });
+    await Promise.all(waitPromises);
+
+    assert.equal(shownNotifications.length, 1);
+    assert.equal(shownNotifications[0].title, "Evening check-in");
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(shownNotifications[0].options.actions)),
+      [
+        { action: "log-expense", title: "Log Expense" },
+        { action: "quick-sync-cash", title: "Quick Sync Cash" },
+      ]
     );
   });
 });

@@ -3,6 +3,7 @@ import type {
   CategoryRow,
   DailySnapshotRow,
   EnvelopeRow,
+  PushSubscriptionRow,
   QuickPresetRow,
   RecurringBillRow,
   SavingsSweepRow,
@@ -173,7 +174,7 @@ export interface SyncMutation {
   lastError?: string;
 }
 
-export type { SweepStatus };
+export type { PushSubscriptionRow, SweepStatus };
 
 export interface SweepPaymentWalletInfo {
   walletId: string;

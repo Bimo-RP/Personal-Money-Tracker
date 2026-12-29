@@ -1,5 +1,6 @@
 import { requireAuthenticatedUser } from "@/lib/supabase/auth";
 import { jsonErrorNoStore, jsonNoStore } from "@/lib/http/response";
+import { isValidReminderTimeWib } from "@/lib/push/reminder-eligibility";
 import {
   handleRouteError,
   isSafeInteger,
@@ -38,7 +39,29 @@ export async function PATCH(request: Request) {
       cycle_start_day?: number;
       bill_variance_sweep_mode?: string;
       default_savings_vault_id?: string | null;
+      daily_reminder_enabled?: boolean;
+      daily_reminder_time_wib?: string;
     } = {};
+
+    if (body.daily_reminder_enabled !== undefined) {
+      if (typeof body.daily_reminder_enabled !== "boolean") {
+        return jsonErrorNoStore(
+          "daily_reminder_enabled must be a boolean",
+          400
+        );
+      }
+      updates.daily_reminder_enabled = body.daily_reminder_enabled;
+    }
+
+    if (body.daily_reminder_time_wib !== undefined) {
+      if (!isValidReminderTimeWib(body.daily_reminder_time_wib)) {
+        return jsonErrorNoStore(
+          "daily_reminder_time_wib must be in HH:MM 24-hour format (00:00–23:59)",
+          400
+        );
+      }
+      updates.daily_reminder_time_wib = body.daily_reminder_time_wib;
+    }
 
     if (body.cycle_start_day !== undefined) {
       if (

@@ -209,6 +209,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      push_subscriptions: {
+        Row: {
+          auth: string;
+          created_at: string;
+          endpoint: string;
+          id: string;
+          p256dh: string;
+          updated_at: string;
+          user_agent: string | null;
+          user_id: string;
+        };
+        Insert: {
+          auth: string;
+          created_at?: string;
+          endpoint: string;
+          id?: string;
+          p256dh: string;
+          updated_at?: string;
+          user_agent?: string | null;
+          user_id: string;
+        };
+        Update: {
+          auth?: string;
+          created_at?: string;
+          endpoint?: string;
+          id?: string;
+          p256dh?: string;
+          updated_at?: string;
+          user_agent?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       quick_presets: {
         Row: {
           amount: number;
@@ -513,7 +546,10 @@ export type Database = {
           bill_variance_sweep_mode: string;
           created_at: string;
           cycle_start_day: number;
+          daily_reminder_enabled: boolean;
+          daily_reminder_time_wib: string;
           default_savings_vault_id: string | null;
+          last_reminded_wib_date: string | null;
           timezone: string;
           updated_at: string;
           user_id: string;
@@ -522,7 +558,10 @@ export type Database = {
           bill_variance_sweep_mode?: string;
           created_at?: string;
           cycle_start_day?: number;
+          daily_reminder_enabled?: boolean;
+          daily_reminder_time_wib?: string;
           default_savings_vault_id?: string | null;
+          last_reminded_wib_date?: string | null;
           timezone?: string;
           updated_at?: string;
           user_id: string;
@@ -531,7 +570,10 @@ export type Database = {
           bill_variance_sweep_mode?: string;
           created_at?: string;
           cycle_start_day?: number;
+          daily_reminder_enabled?: boolean;
+          daily_reminder_time_wib?: string;
           default_savings_vault_id?: string | null;
+          last_reminded_wib_date?: string | null;
           timezone?: string;
           updated_at?: string;
           user_id?: string;
@@ -705,3 +747,4 @@ export type TransactionRow = Tables<"transactions">;
 export type SavingsSweepRow = Tables<"savings_sweeps">;
 export type DailySnapshotRow = Tables<"daily_snapshots">;
 export type QuickPresetRow = Tables<"quick_presets">;
+export type PushSubscriptionRow = Tables<"push_subscriptions">;

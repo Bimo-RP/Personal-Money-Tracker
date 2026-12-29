@@ -143,6 +143,31 @@ export function formatWibShortDate(input: Date | string): string {
   return `${day} ${WIB_SHORT_MONTHS[month - 1]} ${year}`;
 }
 
+/**
+ * Deterministic Asia/Jakarta (WIB) day + short month from YYYY-MM-DD, e.g. "28 Dec".
+ */
+export function formatWibMonthDay(wibDateStr: string): string {
+  const { day, month } = parseIsoDateParts(wibDateStr);
+  return `${day} ${WIB_SHORT_MONTHS[month - 1]}`;
+}
+
+/**
+ * Builds an ISO-8601 occurred_at timestamp anchored to Asia/Jakarta (WIB, +07:00):
+ * - Today (or clamped future input): returns exact current instant (`now.toISOString()`).
+ * - Past WIB date: returns midday `YYYY-MM-DDT12:00:00+07:00` so calendar grouping and
+ *   WIB day-boundary math unambiguously attribute the expense to that exact date.
+ */
+export function buildWibOccurredAtIso(
+  selectedWibDate: string,
+  now: Date = new Date()
+): string {
+  const todayWib = getWibDateString(now);
+  if (!isIsoDateString(selectedWibDate) || selectedWibDate >= todayWib) {
+    return now.toISOString();
+  }
+  return `${selectedWibDate}T12:00:00+07:00`;
+}
+
 export function isMonthKey(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }

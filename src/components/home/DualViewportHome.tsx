@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useBootstrap } from "@/lib/hooks/useBootstrap";
 import { QuickCaptureClient } from "@/components/capture/QuickCaptureClient";
 import { OverviewClient } from "@/components/overview/OverviewClient";
@@ -16,7 +17,9 @@ export function DualViewportHome() {
   return (
     <>
       <div className="md:hidden">
-        <QuickCaptureClient bootstrap={bootstrap} />
+        <Suspense fallback={null}>
+          <QuickCaptureClient bootstrap={bootstrap} />
+        </Suspense>
       </div>
       <div className="hidden md:block">
         <OverviewClient bootstrap={bootstrap} />

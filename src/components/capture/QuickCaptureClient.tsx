@@ -2,8 +2,10 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  CalendarDays,
   Check,
   ChevronDown,
   Delete,
@@ -17,6 +19,13 @@ import {
 import { useBootstrap } from "@/lib/hooks/useBootstrap";
 import { useOfflineSync } from "@/components/offline/OfflineProvider";
 import { formatIdr } from "@/lib/finance/idr";
+import {
+  addDaysToIsoDate,
+  buildWibOccurredAtIso,
+  formatWibMonthDay,
+  getWibDateString,
+  isIsoDateString,
+} from "@/lib/finance/timezone";
 import { parseQuickEntry } from "@/lib/parser/quick-parse";
 import type { BootstrapPayload } from "@/types/domain";
 import type { QuickPresetRow, SpendLayer } from "@/types/database";
@@ -55,10 +64,14 @@ function appendKeypadDigit(current: string, key: string): string {
 export function QuickCaptureClient({
   bootstrap: injectedBootstrap,
 }: QuickCaptureClientProps) {
+  const searchParams = useSearchParams();
   const offline = useOfflineSync();
   const internalBootstrap = useBootstrap(!injectedBootstrap);
   const { data, loading, error, reload } =
     injectedBootstrap ?? internalBootstrap;
+
+  const walletQueryParam =
+    searchParams.get("wallet")?.trim().toLowerCase() ?? null;
 
   // Segmented mode: NEVER stack Keypad and Quick-Parse simultaneously
   const [mode, setMode] = useState<CaptureMode>("keypad");
@@ -82,6 +95,12 @@ export function QuickCaptureClient({
   const [selectedEnvelopeId, setSelectedEnvelopeId] = useState<string>("");
   const [note, setNote] = useState("");
 
+  // Forgotten-expense date recovery state (WIB calendar dates only; future dates blocked)
+  const [dateMode, setDateMode] = useState<"today" | "yesterday" | "custom">(
+    "today"
+  );
+  const [customDateWib, setCustomDateWib] = useState<string>("");
+
   // Bottom sheets (slide-up drawers keep primary view clutter-free)
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showWalletSheet, setShowWalletSheet] = useState(false);
@@ -104,6 +123,26 @@ export function QuickCaptureClient({
     [data?.wallets]
   );
 
+  // Deep-link pre-selection (e.g., /capture?wallet=cash) with graceful fallback
+  const deepLinkedWallet = useMemo(() => {
+    if (!walletQueryParam) return null;
+    if (walletQueryParam === "cash") {
+      return (
+        liquidWallets.find((w) => w.wallet_type === "CASH") ??
+        liquidWallets.find((w) => w.name.toLowerCase().includes("cash")) ??
+        null
+      );
+    }
+    return (
+      liquidWallets.find(
+        (w) =>
+          w.id === walletQueryParam ||
+          w.wallet_type.toLowerCase() === walletQueryParam ||
+          w.name.toLowerCase() === walletQueryParam
+      ) ?? null
+    );
+  }, [liquidWallets, walletQueryParam]);
+
   const quickParsed = useMemo(() => {
     if (!quickLine.trim()) return null;
     return parseQuickEntry(quickLine, liquidWallets);
@@ -111,8 +150,26 @@ export function QuickCaptureClient({
 
   const selectedWallet =
     liquidWallets.find((w) => w.id === selectedWalletId) ??
+    deepLinkedWallet ??
     liquidWallets[0] ??
     null;
+
+  const todayWib =
+    data?.safeToSpend.snapshot.snapshot_date ?? getWibDateString();
+  const yesterdayWib = addDaysToIsoDate(todayWib, -1);
+  const effectiveDateWib =
+    dateMode === "yesterday"
+      ? yesterdayWib
+      : dateMode === "custom" &&
+          isIsoDateString(customDateWib) &&
+          customDateWib <= todayWib
+        ? customDateWib
+        : todayWib;
+  const isPastDate = effectiveDateWib < todayWib;
+  const pastDateLabel =
+    effectiveDateWib === yesterdayWib
+      ? `Yesterday · ${formatWibMonthDay(effectiveDateWib)}`
+      : formatWibMonthDay(effectiveDateWib);
 
   const parsedKeypadAmount = amountDigits
     ? Number.parseInt(amountDigits, 10)
@@ -120,7 +177,7 @@ export function QuickCaptureClient({
   const parsedKeypadFee = feeDigits ? Number.parseInt(feeDigits, 10) : 0;
   const totalKeypadSpend = parsedKeypadAmount + parsedKeypadFee;
   const hasMoreDetails = Boolean(
-    note.trim() || selectedCategoryId || selectedEnvelopeId
+    note.trim() || selectedCategoryId || selectedEnvelopeId || isPastDate
   );
 
   async function recordEntry(params: {
@@ -138,7 +195,9 @@ export function QuickCaptureClient({
     setSaving(true);
 
     const clientMutationId = crypto.randomUUID();
-    const occurredAt = new Date().toISOString();
+    const now = new Date();
+    const occurredAt = buildWibOccurredAtIso(effectiveDateWib, now);
+    const createdAtIso = now.toISOString();
     const txPayload = {
       type: params.type,
       wallet_id: params.walletId,
@@ -167,7 +226,7 @@ export function QuickCaptureClient({
         endpoint: "/api/transactions",
         method: "POST",
         payload: txPayload,
-        createdAt: occurredAt,
+        createdAt: createdAtIso,
       });
       setToast({
         type: "success",
@@ -244,7 +303,10 @@ export function QuickCaptureClient({
     if (!quickParsed || !quickParsed.ok) return;
 
     const targetWalletId =
-      quickWalletOverrideId || quickParsed.walletId || liquidWallets[0]?.id;
+      quickWalletOverrideId ||
+      quickParsed.walletId ||
+      deepLinkedWallet?.id ||
+      liquidWallets[0]?.id;
     if (!targetWalletId) {
       setToast({
         type: "error",
@@ -277,6 +339,8 @@ export function QuickCaptureClient({
       setQuickLine("");
       setQuickLayerOverride(null);
       setQuickWalletOverrideId(null);
+      setDateMode("today");
+      setCustomDateWib("");
     }
   }
 
@@ -315,7 +379,7 @@ export function QuickCaptureClient({
       return;
     }
 
-    await recordEntry({
+    const ok = await recordEntry({
       type: "EXPENSE",
       walletId: targetWalletId,
       amount: preset.amount,
@@ -326,6 +390,11 @@ export function QuickCaptureClient({
       note: preset.label,
       successLabel: `Logged ${preset.label} · ${formatIdr(preset.amount + preset.fee_amount)}`,
     });
+
+    if (ok) {
+      setDateMode("today");
+      setCustomDateWib("");
+    }
   }
 
   async function handleKeypadSave() {
@@ -361,6 +430,8 @@ export function QuickCaptureClient({
       setSelectedEnvelopeId("");
       setSelectedCategoryId("");
       setNote("");
+      setDateMode("today");
+      setCustomDateWib("");
     }
   }
 
@@ -402,6 +473,7 @@ export function QuickCaptureClient({
     quickWalletOverrideId || (quickParsed?.ok ? quickParsed.walletId : null);
   const parsedWallet =
     liquidWallets.find((w) => w.id === parsedWalletId) ??
+    deepLinkedWallet ??
     liquidWallets[0] ??
     null;
 
@@ -648,17 +720,47 @@ export function QuickCaptureClient({
               <button
                 type="button"
                 onClick={() => setShowMoreSheet(true)}
-                aria-label="More options: note, category, envelope"
+                aria-label="More options: date, note, category, envelope"
                 className="relative inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-zinc-600 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors duration-150 hover:text-zinc-900 dark:bg-[#18181c] dark:text-zinc-400 dark:hover:text-zinc-100"
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
                 <span>More</span>
                 {hasMoreDetails && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isPastDate ? "bg-amber-500" : "bg-emerald-500"
+                    }`}
+                  />
                 )}
               </button>
             </div>
           </div>
+
+          {/* Subtle Past-Date Recovery Pill (Rendered ONLY when Yesterday / Pick Date is active) */}
+          {isPastDate && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-2xl bg-amber-500/12 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {pastDateLabel} · won&apos;t affect Remaining Today
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="Reset date to Today"
+                onClick={() => {
+                  setDateMode("today");
+                  setCustomDateWib("");
+                }}
+                className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-amber-500/20"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Bottom: Borderless Airy Numeric Keypad + One Full-Width High-Contrast Save */}
           <div className="space-y-2.5 pb-1">
@@ -744,7 +846,31 @@ export function QuickCaptureClient({
         </div>
       ) : (
         /* QUICK TYPE MODE: Keypad completely hidden for calm breathing room */
-        <div className="flex flex-1 flex-col justify-start gap-4 pt-3">
+        <div className="flex flex-1 flex-col justify-start gap-3 pt-3">
+          {isPastDate && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-2xl bg-amber-500/12 px-3.5 py-2 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {pastDateLabel} · won&apos;t affect Remaining Today
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="Reset date to Today"
+                onClick={() => {
+                  setDateMode("today");
+                  setCustomDateWib("");
+                }}
+                className="shrink-0 rounded-full p-0.5 hover:bg-amber-500/20"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:bg-[#121215]">
             <form
               onSubmit={handleQuickParseSubmit}
@@ -1025,6 +1151,68 @@ export function QuickCaptureClient({
             </div>
 
             <div className="space-y-3">
+              {/* Forgotten-Expense Recovery Date Selector (WIB; disallows future dates) */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  Date (WIB)
+                </label>
+                <div
+                  role="radiogroup"
+                  aria-label="Transaction date"
+                  className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-100 p-1 text-xs font-medium dark:bg-zinc-900"
+                >
+                  {(
+                    [
+                      ["today", "Today"],
+                      ["yesterday", "Yesterday"],
+                      ["custom", "Pick Date"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={dateMode === key}
+                      onClick={() => {
+                        setDateMode(key);
+                        if (key === "custom" && !customDateWib) {
+                          setCustomDateWib(yesterdayWib);
+                        }
+                      }}
+                      className={`rounded-lg py-2 transition-colors duration-100 ${
+                        dateMode === key
+                          ? "bg-white text-zinc-950 shadow-xs dark:bg-zinc-700 dark:text-zinc-50"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {dateMode === "custom" && (
+                  <input
+                    type="date"
+                    aria-label="Pick past WIB date"
+                    max={todayWib}
+                    value={customDateWib || yesterdayWib}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setCustomDateWib(val > todayWib ? todayWib : val);
+                    }}
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-100 px-3.5 py-2 text-sm tabular-nums text-zinc-900 outline-none focus:border-zinc-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:bg-zinc-800"
+                  />
+                )}
+
+                {isPastDate && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    Logs on {pastDateLabel} WIB in your calendar without
+                    reducing today&apos;s Remaining Today.
+                  </p>
+                )}
+              </div>
+
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-zinc-500">
                   Note

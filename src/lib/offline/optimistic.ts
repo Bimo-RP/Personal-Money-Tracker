@@ -111,8 +111,15 @@ export function applyOptimisticMutations(
       }
     }
 
-    // Update envelope cycle spend & over-cap indicator
-    if (type === "EXPENSE" && envelopeId) {
+    const txWibDate = getWibDateString(occurredAt);
+
+    // Update envelope cycle spend & over-cap indicator only when tx falls in the active cycle
+    if (
+      type === "EXPENSE" &&
+      envelopeId &&
+      txWibDate >= base.cycleBounds.cycleStartDate &&
+      txWibDate <= base.cycleBounds.cycleEndDate
+    ) {
       const envState = envelopeById.get(envelopeId);
       if (envState) {
         envState.spentInCycle += amount + feeAmount;
@@ -123,17 +130,17 @@ export function applyOptimisticMutations(
       }
     }
 
-    // Update Layer 2 Daily Safe-to-Spend meter (non-vault today WIB expense)
+    // Update Layer 2 Daily Safe-to-Spend meter strictly for today's WIB non-vault expenses.
+    // Backdated (Yesterday / past date) expenses deduct from liquid wallet balance but NEVER
+    // reduce today's locked Remaining Today meter.
     if (
       type === "EXPENSE" &&
       affectsDailyMeter &&
       srcWallet &&
-      !srcWallet.is_savings_vault
+      !srcWallet.is_savings_vault &&
+      txWibDate === snapshotDateWib
     ) {
-      const txWibDate = getWibDateString(occurredAt);
-      if (txWibDate === snapshotDateWib) {
-        spentToday += amount + feeAmount;
-      }
+      spentToday += amount + feeAmount;
     }
 
     optimisticRows.push({
@@ -169,7 +176,9 @@ export function applyOptimisticMutations(
   const recentTransactions = [
     ...optimisticRows.reverse(),
     ...base.recentTransactions,
-  ].slice(0, 50);
+  ]
+    .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
+    .slice(0, 50);
 
   return {
     ...base,

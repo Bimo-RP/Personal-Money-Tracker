@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { unsubscribeCurrentDevicePush } from "@/lib/push/client-push";
 import {
   closeAllOpenLocalDbs,
   deleteUserDatabase,
@@ -57,6 +58,15 @@ export async function executeZeroLeakLogout(
     engine.pause();
   }
   resetActiveSyncEngine();
+
+  // Best-effort: unsubscribe this device from Web Push BEFORE revoking session or unregistering SW
+  if (typeof window !== "undefined") {
+    try {
+      await unsubscribeCurrentDevicePush({ disableReminderSetting: false });
+    } catch {
+      // Never block Zero-Leak Logout if push unsubscribe fails or device is offline
+    }
+  }
 
   const supabase = createClient();
   try {

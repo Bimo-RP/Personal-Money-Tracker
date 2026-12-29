@@ -27,5 +27,33 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log Cash",
+      "short_name": "Log Cash",
+      "description": "Open Quick Capture pre-selected to your active Cash wallet",
+      "url": "/capture?wallet=cash",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Quick Sync Cash",
+      "short_name": "Sync Cash",
+      "description": "Reconcile your physical Cash wallet balance in one tap",
+      "url": "/wallets?quickSync=cash",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

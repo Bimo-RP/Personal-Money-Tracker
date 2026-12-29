@@ -1,17 +1,23 @@
 /**
- * Personal Money Tracker — STRICT Static-Only Service Worker
+ * Personal Money Tracker — STRICT Static-Only Service Worker + Privacy-Safe Web Push
  *
  * Non-negotiable security guardrails (AGENTS.md):
  * - Cache ONLY static app-shell assets: /_next/static/*, /icons/*, /manifest.webmanifest, and same-origin font files.
  * - STRICTLY Network-Only (NEVER stored in Cache Storage):
- *   * /api/* (including /api/bootstrap, /api/transactions/calendar, /api/analytics)
+ *   * /api/* (including /api/bootstrap, /api/transactions/calendar, /api/analytics, /api/push/*, /api/cron/*)
  *   * Any *.supabase.co / *.supabase.in URL
  *   * Any Next.js RSC / App Router payload (RSC, Next-Router-State-Tree, Next-Router-Prefetch headers or _rsc query param)
  *   * Any authenticated or dynamic HTML document (mode === "navigate" or destination === "document")
+ * - Web Push payloads MUST remain generic and privacy-safe (zero balances or Rupiah amounts).
  */
 
 const CACHE_NAME = "pmt-static-shell-v1";
 const STATIC_FONT_PATTERN = /\.(?:woff2?|ttf|otf)$/i;
+
+const DEFAULT_PUSH_TITLE = "Evening check-in";
+const DEFAULT_PUSH_BODY =
+  "Any cash or e-wallet spending left to log before midnight WIB?";
+const ALLOWED_PUSH_URLS = new Set(["/capture", "/capture?wallet=cash", "/wallets?quickSync=cash"]);
 
 function isCacheableStaticRequest(request, selfOrigin) {
   if (!request || request.method !== "GET") {
@@ -90,6 +96,19 @@ function isResponseSafeToCache(response) {
   return true;
 }
 
+function resolveNotificationTargetUrl(action, dataUrl) {
+  if (action === "quick-sync-cash") {
+    return "/wallets?quickSync=cash";
+  }
+  if (action === "log-expense") {
+    return "/capture";
+  }
+  if (typeof dataUrl === "string" && ALLOWED_PUSH_URLS.has(dataUrl)) {
+    return dataUrl;
+  }
+  return "/capture";
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -149,5 +168,77 @@ self.addEventListener("fetch", (event) => {
       }
       return networkResponse;
     })
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let title = DEFAULT_PUSH_TITLE;
+  let body = DEFAULT_PUSH_BODY;
+  let tag = "pmt-daily-reminder";
+  let url = "/capture";
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed.title === "string" && parsed.title.trim()) {
+        title = parsed.title.trim().slice(0, 80);
+      }
+      if (parsed && typeof parsed.body === "string" && parsed.body.trim()) {
+        body = parsed.body.trim().slice(0, 180);
+      }
+      if (parsed && typeof parsed.tag === "string" && parsed.tag.trim()) {
+        tag = parsed.tag.trim().slice(0, 64);
+      }
+      if (parsed && typeof parsed.url === "string" && ALLOWED_PUSH_URLS.has(parsed.url)) {
+        url = parsed.url;
+      }
+    } catch {
+      // Fallback safely to generic defaults
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag,
+      renotify: false,
+      data: { url },
+      actions: [
+        { action: "log-expense", title: "Log Expense" },
+        { action: "quick-sync-cash", title: "Quick Sync Cash" },
+      ],
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  const targetPath = resolveNotificationTargetUrl(
+    event.action,
+    event.notification.data && event.notification.data.url
+  );
+  const targetAbsoluteUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (
+            client.url &&
+            client.url.startsWith(self.location.origin) &&
+            "focus" in client
+          ) {
+            return client
+              .navigate(targetAbsoluteUrl)
+              .catch(() => client)
+              .then(() => client.focus());
+          }
+        }
+        return self.clients.openWindow(targetAbsoluteUrl);
+      })
   );
 });

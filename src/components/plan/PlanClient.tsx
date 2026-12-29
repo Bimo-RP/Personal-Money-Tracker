@@ -9,6 +9,7 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  Trash2,
   X,
 } from "lucide-react";
 import { useBootstrap } from "@/lib/hooks/useBootstrap";
@@ -89,12 +90,21 @@ export function PlanClient() {
   // Add / Edit Envelope Modal (RESETTING_BUFFER & HARD_CAP)
   const [showEnvModal, setShowEnvModal] = useState(false);
   const [editingEnvId, setEditingEnvId] = useState<string | null>(null);
+  const [editingEnvItem, setEditingEnvItem] =
+    useState<EnvelopeWithSpend | null>(null);
   const [envName, setEnvName] = useState("");
   const [envType, setEnvType] = useState<"RESETTING_BUFFER" | "HARD_CAP">(
     "RESETTING_BUFFER"
   );
   const [envAllocInput, setEnvAllocInput] = useState("");
   const [savingEnv, setSavingEnv] = useState(false);
+
+  // Delete Envelope Confirmation Modal
+  const [deletingEnv, setDeletingEnv] = useState<EnvelopeWithSpend | null>(
+    null
+  );
+  const [submittingDeleteEnv, setSubmittingDeleteEnv] = useState(false);
+  const [deleteEnvError, setDeleteEnvError] = useState<string | null>(null);
 
   // Log Envelope Spend Modal
   const [spendingEnv, setSpendingEnv] = useState<EnvelopeWithSpend | null>(
@@ -104,6 +114,18 @@ export function PlanClient() {
   const [envSpendAmountInput, setEnvSpendAmountInput] = useState("");
   const [envSpendNote, setEnvSpendNote] = useState("");
   const [savingEnvSpend, setSavingEnvSpend] = useState(false);
+
+  useEffect(() => {
+    if (!deletingEnv) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !submittingDeleteEnv) {
+        setDeletingEnv(null);
+        setDeleteEnvError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deletingEnv, submittingDeleteEnv]);
 
   function openAddBillModal() {
     if (!data) return;
@@ -249,6 +271,7 @@ export function PlanClient() {
 
   function openCreateEnvelope() {
     setEditingEnvId(null);
+    setEditingEnvItem(null);
     setEnvName("");
     setEnvType("RESETTING_BUFFER");
     setEnvAllocInput("");
@@ -257,6 +280,7 @@ export function PlanClient() {
 
   function openEditEnvelope(item: EnvelopeWithSpend) {
     setEditingEnvId(item.envelope.id);
+    setEditingEnvItem(item);
     setEnvName(item.envelope.name);
     setEnvType(
       item.envelope.envelope_type === "HARD_CAP"
@@ -265,6 +289,44 @@ export function PlanClient() {
     );
     setEnvAllocInput(String(item.envelope.monthly_allocation));
     setShowEnvModal(true);
+  }
+
+  function openDeleteEnvelopeModal(item: EnvelopeWithSpend) {
+    setDeleteEnvError(null);
+    setDeletingEnv(item);
+  }
+
+  async function handleConfirmDeleteEnvelope() {
+    if (!deletingEnv) return;
+    setDeleteEnvError(null);
+    setFeedback(null);
+
+    const targetName = deletingEnv.envelope.name;
+    setSubmittingDeleteEnv(true);
+    try {
+      const res = await fetch(`/api/envelopes/${deletingEnv.envelope.id}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDeleteEnvError(json.error ?? "Unable to delete envelope.");
+        return;
+      }
+
+      setDeletingEnv(null);
+      setDeleteEnvError(null);
+      await reload();
+      setToastText(
+        json.mode === "archived"
+          ? `Removed "${targetName}" from your active plan.`
+          : `Deleted "${targetName}" envelope.`
+      );
+    } catch {
+      setDeleteEnvError("Network error deleting envelope. Please try again.");
+    } finally {
+      setSubmittingDeleteEnv(false);
+    }
   }
 
   async function handleCreateBill(e: FormEvent) {
@@ -888,9 +950,18 @@ export function PlanClient() {
                           type="button"
                           onClick={() => openEditEnvelope(item)}
                           aria-label={`Edit ${envelope.name}`}
-                          className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                          className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                         >
                           <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDeleteEnvelopeModal(item)}
+                          aria-label="Delete envelope"
+                          title={`Delete ${envelope.name}`}
+                          className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -1566,26 +1637,153 @@ export function PlanClient() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEnvModal(false)}
-                  className="h-10 rounded-full px-4 text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEnv}
-                  className="h-10 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950"
-                >
-                  {savingEnv ? "Saving..." : "Save"}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                {editingEnvItem ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const item = editingEnvItem;
+                      setShowEnvModal(false);
+                      openDeleteEnvelopeModal(item);
+                    }}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Envelope
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowEnvModal(false)}
+                    className="h-10 rounded-full px-4 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEnv}
+                    className="h-10 rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950"
+                  >
+                    {savingEnv ? "Saving..." : "Save"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Delete Envelope Confirmation Modal */}
+      {deletingEnv &&
+        (() => {
+          const hasSpend = deletingEnv.spentInCycle > 0;
+          const envTitle = deletingEnv.envelope.name;
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[1px] sm:items-center sm:p-4"
+              onClick={() => {
+                if (!submittingDeleteEnv) {
+                  setDeletingEnv(null);
+                  setDeleteEnvError(null);
+                }
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-envelope-title"
+                aria-describedby="delete-envelope-desc"
+                className="w-full max-w-md rounded-t-3xl border border-zinc-200/70 bg-white p-6 shadow-2xl sm:rounded-3xl dark:border-zinc-800 dark:bg-[#141417]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h3
+                    id="delete-envelope-title"
+                    className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
+                  >
+                    {hasSpend
+                      ? `Remove ${envTitle} from your active plan?`
+                      : `Delete ${envTitle} envelope?`}
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={submittingDeleteEnv}
+                    onClick={() => {
+                      setDeletingEnv(null);
+                      setDeleteEnvError(null);
+                    }}
+                    aria-label="Close dialog"
+                    className="rounded-full p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p
+                  id="delete-envelope-desc"
+                  className="mt-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300"
+                >
+                  {hasSpend ? (
+                    <>
+                      Its{" "}
+                      <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                        {formatIdr(deletingEnv.remainingAllocation)}
+                      </span>{" "}
+                      remaining reservation will be cleared, while your{" "}
+                      <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                        {formatIdr(deletingEnv.spentInCycle)}
+                      </span>{" "}
+                      past spending stays safely in Activity and wallet balances
+                      won&apos;t change.
+                    </>
+                  ) : (
+                    <>Your wallet balances won&apos;t change.</>
+                  )}
+                </p>
+
+                {deleteEnvError && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+                  >
+                    {deleteEnvError}
+                  </p>
+                )}
+
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={submittingDeleteEnv}
+                    onClick={() => {
+                      setDeletingEnv(null);
+                      setDeleteEnvError(null);
+                    }}
+                    className="h-10 rounded-full px-4 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submittingDeleteEnv}
+                    onClick={handleConfirmDeleteEnvelope}
+                    className="h-10 rounded-full bg-rose-600 px-5 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-500"
+                  >
+                    {submittingDeleteEnv
+                      ? "Removing..."
+                      : hasSpend
+                        ? "Remove Envelope"
+                        : "Delete Envelope"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Log Envelope Spend Modal */}
       {spendingEnv && (

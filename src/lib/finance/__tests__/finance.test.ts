@@ -422,4 +422,41 @@ describe("safe-to-spend.ts — Vault exclusion, Bill variance sweep, Envelopes &
     assert.equal(recalcProj.start_ringfenced_savings, 0);
     assert.equal(recalcProj.start_of_day_free_pool, 2797500);
   });
+
+  it("excludes soft-archived (is_active = false) envelopes from start_envelopes_reserve", () => {
+    const activeEnv = baseEnvelope("e-water", "Water & Toiletries", "RESETTING_BUFFER", 300000);
+    const archivedEnv: EnvelopeRow = {
+      ...baseEnvelope("e-bensin", "Bensin", "RESETTING_BUFFER", 200000),
+      is_active: false,
+    };
+
+    const proj = projectDailySnapshot({
+      todayWibDate: "2026-12-12",
+      cycleStartDay: 1,
+      forceRecalculate: true,
+      wallets: [
+        { id: "w-bca", current_balance: 2000000, is_savings_vault: false, is_archived: false },
+      ],
+      billInstances: [],
+      envelopes: [activeEnv, archivedEnv],
+      savingsSweeps: [],
+      transactions: [
+        {
+          type: "EXPENSE",
+          wallet_id: "w-bca",
+          destination_wallet_id: null,
+          amount: 50000,
+          fee_amount: 0,
+          transfer_fee: 0,
+          envelope_id: "e-bensin",
+          affects_daily_meter: false,
+          occurred_at: "2026-12-12T08:00:00+07:00",
+        },
+      ],
+    });
+
+    // Only active Water & Toiletries (300k) is reserved; archived Bensin's 150k remaining is cleared
+    assert.equal(proj.start_envelopes_reserve, 300000);
+    assert.equal(proj.start_of_day_free_pool, 1700000);
+  });
 });
